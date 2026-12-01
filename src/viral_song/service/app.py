@@ -7,10 +7,18 @@ import pandas as pd
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from prometheus_client import Counter, Gauge, Histogram
+from prometheus_fastapi_instrumentator import Instrumentator
 
 from viral_song import db
 from viral_song.model_store import load_model
 from viral_song.scheme import Features, Prediction
+
+PREDICTIONS = Counter("viral_predictions_total", "Predictions by class", ["viral"])
+SCORE = Histogram("viral_score", "Predicted viral probability", buckets=[i / 10 for i in range(11)])
+MODEL_INFO = Gauge("viral_model_info", "Model loaded by this pod", ["version"])
+RECS_SERVED = Counter("recs_responses_total", "Recommendation responses by source", ["source", "model_version"])
+LATENCY_BUCKETS = (0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1)
 
 logging.basicConfig(level=logging.INFO,
                     format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -19,12 +27,14 @@ log = logging.getLogger("viral_song")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.pipeline, app.state.meta, app.state.version = load_model()
+    MODEL_INFO.labels(app.state.version).set(1)
 
     db.init()
     yield
     app.state.pipeline = None
 
 app = FastAPI(title="viral-song-service", version="1.0", lifespan=lifespan)
+Instrumentator().instrument(app, latency_lowr_buckets=LATENCY_BUCKETS).expose(app)
 
 @app.get("/health")
 def health():
@@ -61,6 +71,9 @@ def predict(x: Features, bg: BackgroundTasks) -> Prediction:
         status_code=status_code
     )
     bg.add_task(db.save_prediction, prediction)
+
+    PREDICTIONS.labels(str(viral).lower()).inc()
+    SCORE.observe(score)
     return prediction
 
 @app.exception_handler(RequestValidationError)
