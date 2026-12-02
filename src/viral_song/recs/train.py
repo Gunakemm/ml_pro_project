@@ -102,7 +102,9 @@ def save_model(df: pd.DataFrame, path: Path) -> None:
     users = {u: i for i, u in enumerate(sorted(pairs["user_id"].unique()))}
     items = {s: i for i, s in enumerate(sorted(pairs["item_id"].unique()))}
     ui = to_csr(pairs, users, items)
-    model = fit_als(ui)
+    # model = fit_als(ui)
+    model = CosineRecommender(K=100)
+    model.fit(ui, show_progress=False)
     
     np.save(path / "user_factors.npy", np.asarray(model.user_factors))
     np.save(path / "item_factors.npy", np.asarray(model.item_factors))
