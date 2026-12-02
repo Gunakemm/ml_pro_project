@@ -4,7 +4,7 @@ import uuid
 from contextlib import asynccontextmanager
 
 import pandas as pd
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from prometheus_client import Counter, Gauge, Histogram
@@ -12,7 +12,7 @@ from prometheus_fastapi_instrumentator import Instrumentator
 
 from viral_song import db
 from viral_song.model_store import load_model
-from viral_song.scheme import Features, Prediction
+from viral_song.scheme import Features, Item, Prediction, Recommndations
 
 PREDICTIONS = Counter("viral_predictions_total", "Predictions by class", ["viral"])
 SCORE = Histogram("viral_score", "Predicted viral probability", buckets=[i / 10 for i in range(11)])
@@ -108,3 +108,13 @@ async def validation_exception(request: Request, exc: RequestValidationError) ->
         },
         background=bg
     )
+
+@app.get("/v1/recommend/{user_id}")
+def recommend(user_id: int, k: int = Query(10, ge=1, le=10)) -> Recommndations:
+    found = db.fetch_recommendations(user_id, k)
+    if found is None:
+        raise HTTPException(status_code=503, detail="рекомендации ещё не опубликованы")
+    items, source, version = found
+    RECS_SERVED.labels(source, version).inc()
+    return Recommndations(user_id=user_id, items=[Item(item_id=i) for i in items],
+                          source=source, model_version=version)

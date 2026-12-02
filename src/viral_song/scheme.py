@@ -30,3 +30,12 @@ class Prediction(BaseModel):
     viral: bool | None = None
     latency_ms: float | None = None
     status_code: int
+
+class Item(BaseModel):
+    item_id: int
+
+class Recommndations(BaseModel):
+    user_id: int
+    items: list[Item]
+    source: str
+    model_version: str
