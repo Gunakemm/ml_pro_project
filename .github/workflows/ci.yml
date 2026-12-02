@@ -113,7 +113,7 @@ jobs:
         run: |
           kubectl apply -f k8s/monitoring/
           kubectl -n mlops create configmap airflow-dags --from-file=dags/ \
-            --dry-run=clients -o yaml | kubectl apply -f -
+            --dry-run=client -o yaml | kubectl apply -f -
           kubectl -n mlops exec deploy/airflow -- airflow variables set viral_song_image "$IMAGE"
 
       - name: smoke
