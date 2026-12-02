@@ -24,7 +24,7 @@ parser.add_argument("--bad", type=float, default=0.0)
 parser.add_argument("--recs", type=float, default=0.0)
 args = parser.parse_args()
 
-df = pd.read_csv("datasets/viral_songs.csv").drop(columns=["customerID", "viral", "streams"])
+df = pd.read_csv("datasets/viral_songs.csv").drop(columns=["track_id", "viral", "streams"])
 rows = [{k: (None if pd.isna(v) else v) for k, v in r.items()} for r in df.to_dict("records")]
 
 codes: dict[int, int] = {}

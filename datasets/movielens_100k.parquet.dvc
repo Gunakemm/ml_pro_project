@@ -1,0 +1,5 @@
+outs:
+- md5: 3793d2d674968a4f75fb0753555677c7
+  size: 761065
+  hash: md5
+  path: movielens_100k.parquet
