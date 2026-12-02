@@ -49,8 +49,9 @@ SIGNATURE_OUT = pd.DataFrame({
 
 
 def interactions(df: pd.DataFrame) -> pd.DataFrame:
-    """Пара клиент-товар, вес = средний рейтинг."""
-    return df.groupby(["user_id", "item_id"])['rating'].mean().rename("n").reset_index()
+    """Пара user-item, но только для позитивных оценок (4 и 5)."""
+    pos = df[df["rating"] >= 4].copy()
+    return pos.groupby(["user_id", "item_id"]).size().rename("n").reset_index()
 
 
 def to_csr(pairs: pd.DataFrame, users: dict, items: dict) -> csr_matrix:
