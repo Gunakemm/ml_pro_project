@@ -93,6 +93,10 @@ jobs:
           --from-literal=POSTGRES_PASSWORD="$DB_PASSWORD" \
           --from-literal=DATABASE_URL="postgresql://postgres:$DB_PASSWORD@postgres:5432/viral_song" \
           --dry-run=client -o yaml | kubectl apply -f -
+
+          kubectl -n mlops create secret generic recs-db \
+          --from-literal=DATABASE_URL="postgresql://postgres:$DB_PASSWORD@postgres.default:5432/viral_song" \
+          --dry-run=client -o yaml | kubectl apply -f -
       
       - name: база
         run: |
@@ -105,6 +109,13 @@ jobs:
           kubectl set image deploy/viral-song-service api="$IMAGE"
           kubectl rollout status deploy/viral-song-service --timeout=60s
       
+      - name: мониторинг и DAG
+        run: |
+          kubectl apply -f k8s/monitoring/
+          kubectl -n mlops create configmap airflow-dags --from-file=dags/ \
+            --dry-run=clients -o yaml | kubectl apply -f -
+          kubectl -n mlops exec deploy/airflow -- airflow variables set viral_song_image "$IMAGE"
+
       - name: smoke
         run: |
           U="http://$KIND_CLUSTER-control-plane:30080"; H="Host: viral-song.localhost"
@@ -122,10 +133,14 @@ jobs:
           
           curl --fail -s -H "$H" $U/metrics | grep -q '^viral_model_info{version="viral-songs-v'
 
+          code=$(curl -s -o rec.json -w '%{http_code}' -H "$H" $U/v1/recommend/1); cat rec.json; echo
+          [ "$code" = 503 ] || { [ "$code" = 200 ] && jq -e '.items | length == 10' rec.json > /dev/null; }
+
       - name: диагностика
         if: failure()
         run: |
           kubectl get pods -A -o wide
+          kubectl -n mlops get secrets
           kubectl get ingress -A
           kubectl describe deploy/viral-song-service | tail -20
           kubectl logs deploy/viral-song-service --tail=30 || true
